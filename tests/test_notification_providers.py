@@ -4,14 +4,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 import urllib.error
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import notifications
+from streamlink_recorder import notifications
 
 
 class Response:
@@ -103,9 +101,9 @@ class ProviderTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'posix', 'Requires Bash')
     def test_shell_producers_queue_both_targets_without_discord(self):
-        root = Path(__file__).resolve().parents[1]
+        src = Path(__file__).resolve().parents[1] / 'src'
         result = subprocess.run(['bash', '-c', 'source "$1/pipeline.sh"; pipeline_init; '
-            'notify_discord live; notify_monitor_alert complete done', 'test', str(root)],
+            'notify_discord live; notify_monitor_alert complete done', 'test', str(src)],
             env={**os.environ, **self.env, 'NOTIFICATION_PROVIDER': 'ntfy', 'DISCORD_WEBHOOK_URL': '',
                  'DISCORD_MONITOR_WEBHOOK_URL': ''}, capture_output=True, text=True, timeout=10)
         self.assertEqual(0, result.returncode, result.stderr)

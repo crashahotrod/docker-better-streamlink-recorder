@@ -1,16 +1,14 @@
 """Read-only HTTP behavior against a real local server."""
 import json
 from pathlib import Path
-import sys
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from notifications import atomic_json
-import status_server
+from streamlink_recorder.notifications import atomic_json
+from streamlink_recorder import status_server
 
 
 class HTTPTests(unittest.TestCase):

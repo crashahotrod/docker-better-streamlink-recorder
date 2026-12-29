@@ -1,12 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../download.sh
-source "$ROOT/download.sh"
-# shellcheck source=../upload.sh
-source "$ROOT/upload.sh"
-# shellcheck source=../encode.sh
-source "$ROOT/encode.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/download.sh
+source "$SRC/download.sh"
+# shellcheck source=../src/upload.sh
+source "$SRC/upload.sh"
+# shellcheck source=../src/encode.sh
+source "$SRC/encode.sh"
 TEST_ROOT=$(mktemp -d)
 STORAGE_DIR=$(mktemp -d /dev/shm/recorder-tests.XXXXXXXX)
 worker=''
@@ -182,7 +183,7 @@ SH
 chmod +x -- "$TEST_ROOT/blockbin/ffmpeg"
 # Remove the invalid job from the queue before the isolated interruption test.
 mv -- "$invalid_job" "$TEST_ROOT/invalid-job"
-PATH="$TEST_ROOT/blockbin:$PATH" WORKER_ONCE=true setsid bash "$ROOT/encode.sh" &
+PATH="$TEST_ROOT/blockbin:$PATH" WORKER_ONCE=true setsid bash "$SRC/encode.sh" &
 worker=$!
 for ((i=0; i<100; i++)); do
     [[ ! -f "$TEST_ROOT/encoding-started" ]] || break
@@ -194,7 +195,7 @@ wait "$worker" || true
 worker=''
 [[ -s "$job/capture.bin" && -s "$job/parts/0001.encoded.mp4" ]]
 # A fresh process obtains the released lock and replaces only the partial output.
-WORKER_ONCE=true bash "$ROOT/encode.sh"
+WORKER_ONCE=true bash "$SRC/encode.sh"
 [[ ! -d "$job" ]]
 printf 'PASS: invalid media retained; interrupted encode resumes in a fresh process\n'
 
@@ -211,7 +212,7 @@ touch "$TEST_ROOT/normalization-started"
 sleep 60
 SH
 chmod +x -- "$TEST_ROOT/normalizer-bin/ffmpeg"
-PATH="$TEST_ROOT/normalizer-bin:$PATH" WORKER_ONCE=true setsid bash "$ROOT/normalize.sh" &
+PATH="$TEST_ROOT/normalizer-bin:$PATH" WORKER_ONCE=true setsid bash "$SRC/normalize.sh" &
 worker=$!
 for ((i=0; i<100; i++)); do
     [[ ! -f "$TEST_ROOT/normalization-started" ]] || break
@@ -229,11 +230,11 @@ cat > "$TEST_ROOT/normalizer-bin/ffmpeg" <<'SH'
 echo 'No space left on device' >&2
 exit 1
 SH
-PATH="$TEST_ROOT/normalizer-bin:$PATH" WORKER_ONCE=true bash "$ROOT/normalize.sh"
+PATH="$TEST_ROOT/normalizer-bin:$PATH" WORKER_ONCE=true bash "$SRC/normalize.sh"
 [[ $(file_hash "$job/capture.bin") == "$original" && -f "$job/normalize.retry-at" ]]
 jq -e '.status == "retry"' "$job/validation.json" > /dev/null
 printf '0\n' > "$job/normalize.retry-at"
-WORKER_ONCE=true bash "$ROOT/normalize.sh"
+WORKER_ONCE=true bash "$SRC/normalize.sh"
 job="$WORK_DIR/publish/${job##*/}"
 [[ $(file_hash "$job/capture.bin") == "$original" && -f "$job/normalized.json" ]]
 publish_recording "$job"

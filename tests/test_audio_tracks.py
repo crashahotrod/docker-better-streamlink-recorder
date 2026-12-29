@@ -4,12 +4,10 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import media
+from streamlink_recorder import media
 
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'Requires FFmpeg')
@@ -76,7 +74,7 @@ class AudioTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'posix' and shutil.which('exiftool'), 'Requires Linux publication tools')
     def test_selection_survives_real_encode_and_chat_publication(self):
-        root = Path(__file__).resolve().parents[1]
+        src = Path(__file__).resolve().parents[1] / 'src'
         script = '''
 set -euo pipefail
 source "$1/encode.sh"
@@ -90,7 +88,7 @@ ensure_normalized_job "$job"
 advance_job "$job" encode
 encode_job "$WORK_DIR/encode/${RECORDING_JOB##*/}"
 '''
-        result = subprocess.run(['bash', '-c', script, 'test', str(root)],
+        result = subprocess.run(['bash', '-c', script, 'test', str(src)],
             env={**os.environ, 'SCRATCH_ROOT': str(self.root / 'scratch'), 'STORAGE_DIR': str(self.root / 'storage'),
                  'MODE': 'twitch', 'CHANNEL': 'audio', 'TWITCH_AUDIO_TRACK': '2', 'REMUX': 'true',
                  'ENCODE': 'true', 'UPLOAD': 'false', 'FIXTURE': str(self.source)},

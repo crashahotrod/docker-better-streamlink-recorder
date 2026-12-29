@@ -4,8 +4,9 @@
 # shellcheck disable=SC2218
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../download.sh
-source "$ROOT/download.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/download.sh
+source "$SRC/download.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 export MODE=twitch CHANNEL=monitor CLIENT_ID='client id' CLIENT_SECRET='client secret'
@@ -220,8 +221,8 @@ if monitor_once; then echo 'Failed recording accepted by monitor' >&2; exit 1; f
 [[ $(cat "$WORK_DIR/channel.status") == error ]]
 
 # Restore the real recording path after the monitor-decision mocks above.
-# shellcheck source=../download.sh
-source "$ROOT/download.sh"
+# shellcheck source=../src/download.sh
+source "$SRC/download.sh"
 export REMUX=false UPLOAD=false ENCODE=false YOUTUBE_SPLITTING=false
 unset DISCORD_WEBHOOK_URL DISCORD_MONITOR_WEBHOOK_URL
 streamlink() {

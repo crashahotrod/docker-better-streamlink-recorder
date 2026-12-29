@@ -2,8 +2,9 @@
 # Hardware argument/routing checks run without pretending that a GPU is present.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../encode.sh
-source "$ROOT/encode.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/encode.sh
+source "$SRC/encode.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 job="$TEST_ROOT/recording.encoder"

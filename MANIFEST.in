@@ -1,0 +1,8 @@
+include Dockerfile docker-compose.yml.sample .dockerignore .gitattributes .gitignore
+recursive-include docs *.md
+recursive-include docker *.conf
+recursive-include docker *-modules.txt
+recursive-include src *.sh
+recursive-include tests *.py *.sh *.md
+recursive-include .github *.py *.yml *.yaml
+global-exclude __pycache__ *.py[cod]

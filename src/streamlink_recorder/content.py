@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.error
 import urllib.request
 
-from notifications import atomic_json
+from .notifications import atomic_json
 
 
 def timestamp(seconds):
@@ -270,7 +270,7 @@ def publish_part(job, identity, final):
     return files
 
 
-if __name__ == '__main__':
+def main():
     operation, *args = sys.argv[1:]
     if operation == 'thumbnail':
         make_thumbnail(*args, value=os.environ.get('YOUTUBE_THUMBNAIL_TIMESTAMP', '20%'))
@@ -278,3 +278,7 @@ if __name__ == '__main__':
         print(description(*args), end='')
     elif operation == 'embed':
         embed_chapters(*args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

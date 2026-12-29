@@ -10,14 +10,13 @@ import types
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import capture
+from streamlink_recorder import capture
 
 
 @unittest.skipUnless(os.name == 'posix', 'Capture runs in the Linux container')
 class CaptureTests(unittest.TestCase):
     def test_empty_minimum_uses_disabled_default(self):
-        result = subprocess.run([sys.executable, str(Path(capture.__file__)), '.', '--',
+        result = subprocess.run([sys.executable, '-m', 'streamlink_recorder.capture', '.', '--',
                                  sys.executable, '-c', 'pass'],
                                 env={**os.environ, 'MIN_FREE_SPACE_GB': ''}, timeout=5)
         self.assertEqual(result.returncode, 0)
@@ -89,7 +88,7 @@ pathlib.Path(sys.argv[1]).touch()
 while True:
     time.sleep(0.01)
 '''
-            process = subprocess.Popen([sys.executable, str(Path(capture.__file__)), directory, '--',
+            process = subprocess.Popen([sys.executable, '-m', 'streamlink_recorder.capture', directory, '--',
                                         sys.executable, '-c', code, str(ready), str(stopped)],
                                        env={**os.environ, 'MIN_FREE_SPACE_GB': '0'})
             try:

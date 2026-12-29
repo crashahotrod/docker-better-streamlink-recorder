@@ -21,11 +21,11 @@ import sys
 import threading
 import time
 
-import media
-from notifications import atomic_json, enqueue, lock
-from chat_archive import ChatArchive
-from content import ChapterPoller
-from publication import publish_session
+from . import media
+from .notifications import atomic_json, enqueue, lock
+from .chat_archive import ChatArchive
+from .content import ChapterPoller
+from .publication import publish_session
 
 GIB = 1024 ** 3
 MAX_DURATION = 43170  # 11h59m30s; leave headroom below YouTube's 12-hour limit.

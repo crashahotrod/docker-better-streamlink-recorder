@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='recorder-benchmark-') as temporary:
                     '-preset', 'ultrafast', '-movflags', 'empty_moov+frag_keyframe+default_base_moof',
                     '-f', 'mp4', str(job / 'capture.bin')], check=True)
     started = time.monotonic()
-    subprocess.run([sys.executable, str(ROOT / 'media.py'), 'normalize', str(job)], check=True)
+    subprocess.run([sys.executable, '-m', 'streamlink_recorder.media', 'normalize', str(job)], check=True)
     elapsed = time.monotonic() - started
     manifest = json.loads((job / 'normalized.json').read_text())
     commands = [json.loads(p.read_text()) for p in (job / 'diagnostics').rglob('*.command.json')]

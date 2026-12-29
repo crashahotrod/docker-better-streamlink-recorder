@@ -15,10 +15,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-import media
-import segment_capture as segmentation
-import session_recovery as recovery
+SRC = ROOT / 'src'
+
+from streamlink_recorder import media
+from streamlink_recorder import segment_capture as segmentation
+from streamlink_recorder import session_recovery as recovery
 
 
 class SegmentationTests(unittest.TestCase):
@@ -93,7 +94,7 @@ if os.environ.get('FAIL_SOURCE'): sys.exit(1)
         output = self.log.open('wb')
         self.addCleanup(output.close)
         process = subprocess.Popen(['bash', '-c', 'source "$1/download.sh"; pipeline_init; '
-                                    'record_stream "Live segment title" Author 123', 'test', str(ROOT)],
+                                    'record_stream "Live segment title" Author 123', 'test', str(SRC)],
                                    env=self.env, stdout=output, stderr=subprocess.STDOUT)
         self.addCleanup(lambda: process.kill() if process.poll() is None else None)
         return process
@@ -105,7 +106,7 @@ if os.environ.get('FAIL_SOURCE'): sys.exit(1)
     def shell(self, script, **environment):
         result = subprocess.run(['bash', '-c', 'set -euo pipefail; source "$1/download.sh"; '
                                  'source "$1/upload.sh"; source "$1/encode.sh"; pipeline_init; ' + script,
-                                 'test', str(ROOT)], env=dict(self.env, **environment),
+                                 'test', str(SRC)], env=dict(self.env, **environment),
                                 capture_output=True, text=True, timeout=90)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         return result.stdout
@@ -337,7 +338,7 @@ run_queue_once publish publish_recording
         parent = next((self.work / 'active').glob('recording.*'))
         output = self.log.open('wb')
         self.addCleanup(output.close)
-        process = subprocess.Popen([sys.executable, str(ROOT / 'segment_capture.py'), 'capture',
+        process = subprocess.Popen([sys.executable, '-m', 'streamlink_recorder.segment_capture', 'capture',
                                     str(parent), '--', sys.executable, '-c', 'import time; time.sleep(60)'],
                                    env=self.env, stdout=output, stderr=output)
         self.addCleanup(lambda: process.kill() if process.poll() is None else None)
@@ -455,7 +456,7 @@ run_queue_once publish publish_recording
         self.addCleanup(marker.touch)
         output = self.log.open('wb')
         self.addCleanup(output.close)
-        process = subprocess.Popen([sys.executable, str(ROOT / 'segment_capture.py'), 'capture',
+        process = subprocess.Popen([sys.executable, '-m', 'streamlink_recorder.segment_capture', 'capture',
                                     str(parent), '--', str(self.bin / 'streamlink'), '--stdout'],
                                    env=dict(self.env, HOLD=str(marker)), stdout=output, stderr=output)
         self.addCleanup(lambda: process.kill() if process.poll() is None else None)

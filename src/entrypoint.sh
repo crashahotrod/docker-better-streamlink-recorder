@@ -34,8 +34,8 @@ validate_environment() {
     case "$value" in true|false) ;; *) echo 'ERROR: NOTIFICATION_ON_ERROR must be true or false.' >&2; errors=1 ;; esac
     export NOTIFICATION_ON_ERROR="$value" DISCORD_NOTIFY_ON_ERROR="$value"
     export NOTIFICATION_PROVIDER="${NOTIFICATION_PROVIDER:-discord}"
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/notifications.py" validate || errors=1
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/validate_content.py" || errors=1
+    python3 -m streamlink_recorder.notifications validate || errors=1
+    python3 -m streamlink_recorder.validate_content || errors=1
     value="${CHAPTER_POLL_INTERVAL:-60}"
     if [[ ! "$value" =~ ^[1-9][0-9]{0,5}$ ]] || (( value < 15 )); then
         echo 'ERROR: CHAPTER_POLL_INTERVAL must be between 15 and 999999 seconds.' >&2; errors=1

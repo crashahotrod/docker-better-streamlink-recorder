@@ -2,10 +2,11 @@
 # Producers write only to the local outbox; this test permits no HTTP calls.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../download.sh
-source "$ROOT/download.sh"
-# shellcheck source=../status.sh
-source "$ROOT/status.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/download.sh
+source "$SRC/download.sh"
+# shellcheck source=../src/status.sh
+source "$SRC/status.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 export MODE=twitch CHANNEL=test SCRATCH_ROOT="$TEST_ROOT/scratch" STORAGE_DIR="$TEST_ROOT/storage"

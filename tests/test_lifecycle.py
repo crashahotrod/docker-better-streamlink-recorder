@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / 'src'
 
 
 @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'Linux container lifecycle')
@@ -18,7 +19,7 @@ class LifecycleTests(unittest.TestCase):
         # exec models gosu's process replacement without requiring root in tests.
         return subprocess.Popen(['bash', '-c',
             'source "$1/entrypoint.sh"; shift; USER_NAME=fixture; '
-            'gosu() { shift; exec "$@"; }; run_application "$@"', 'test', str(ROOT), *command], **kwargs)
+            'gosu() { shift; exec "$@"; }; run_application "$@"', 'test', str(SRC), *command], **kwargs)
 
     def test_termination_waits_for_flush_and_returns_child_status(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -59,8 +60,8 @@ while True:
 
     def test_segment_writers_receive_sigint_before_shared_flush_wait(self):
         import signal
-        sys.path.insert(0, str(ROOT))
-        import segment_capture
+
+        from streamlink_recorder import segment_capture
         events = []
         first, second = Mock(pid=101), Mock(pid=102)
         for process in (first, second):

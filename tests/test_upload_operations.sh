@@ -2,8 +2,9 @@
 # Upload bookkeeping and shared quota tests isolate media from remote operations.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../upload.sh
-source "$ROOT/upload.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/upload.sh
+source "$SRC/upload.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 export MODE=twitch CHANNEL=one SCRATCH_ROOT="$TEST_ROOT/scratch" STORAGE_DIR="$TEST_ROOT/storage"
@@ -47,7 +48,7 @@ notify_discord() {
 }
 new_upload
 CURRENT_JOB="$JOB"
-quota_key=$(python3 "$ROOT/operations.py" quota-key "$CONFIG_DIR/youtubeuploader_client_secrets.json")
+quota_key=$(python3 -m streamlink_recorder.operations quota-key "$CONFIG_DIR/youtubeuploader_client_secrets.json")
 (
     exec 7> "$SCRATCH_ROOT/youtube-quota/$quota_key.retry-at.lock"
     flock -n 7

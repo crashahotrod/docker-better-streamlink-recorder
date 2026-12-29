@@ -103,7 +103,7 @@ for mode in twitch kick; do
             ready=false
             for ((i=0; i<20; i++)); do
                 if docker exec "$container_id" /usr/bin/python3 /project/tests/check_processes.py 2>/dev/null &&
-                    docker exec "$container_id" python3 /etc/streamlink/tools/healthcheck.py &&
+                    docker exec "$container_id" python3 -m streamlink_recorder.healthcheck &&
                     docker exec "$container_id" python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/status.json", timeout=3).close()' 2>/dev/null; then
                     ready=true
                     break
@@ -119,7 +119,7 @@ for mode in twitch kick; do
             docker exec "$container_id" python3 -c 'import urllib.request; assert b"streamlink_queue_depth" in urllib.request.urlopen("http://127.0.0.1:8080/metrics", timeout=3).read()'
             # Required worker failures must fail health even while other workers run.
             docker exec "$container_id" supervisorctl stop streamlink_download > /dev/null
-            if docker exec "$container_id" python3 /etc/streamlink/tools/healthcheck.py; then
+            if docker exec "$container_id" python3 -m streamlink_recorder.healthcheck; then
                 echo 'Healthcheck accepted stopped recorder' >&2; exit 1
             fi
             docker stop --time 120 "$container_id" > /dev/null
@@ -129,6 +129,7 @@ for mode in twitch kick; do
 done
 # Run media and recovery checks with the actual image's Debian tools as apps.
 docker run --network none --rm --entrypoint bash --user apps \
+    -e RECORDER_REQUIRE_WHEEL=true \
     -e TEST_ARTIFACT_DIR=/test-diagnostics \
     --mount "type=bind,source=$TEST_MOUNT_ROOT/diagnostics,target=/test-diagnostics" \
     --mount "type=bind,source=$SOURCE_ROOT,target=/project,readonly" \

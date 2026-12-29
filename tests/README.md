@@ -1,14 +1,23 @@
 # Test suite
 
-Run `bash tests/run.sh` as a non-root user on Linux with Bash, Python 3,
-FFmpeg/ffprobe (libx264), ExifTool, jq, ShellCheck, Supervisor, and util-linux.
-Python discovery uses `/usr/bin/python3` so it can import the system Supervisor
-package. The runner checks shell syntax and ShellCheck before behavioral tests.
-Use `bash tests/run.sh --lint-only` to run just syntax and ShellCheck. CI runs
+Tests import the installed `streamlink_recorder` package. From a Linux checkout,
+create a virtual environment and run `python3 -m pip install -e '.[dev]'` before
+`bash tests/run.sh`. See [development setup](../docs/development.md#local-development).
+Supervisor configuration and shell libraries are resolved from the repository's
+`docker/` and `src/` directories; fixture helpers remain under `tests/`.
+The platform smoke check supports both checkout and installed-image shell layouts.
+
+Run as a non-root user with Bash, Python 3.11+, FFmpeg/ffprobe (libx264), ExifTool,
+jq, ShellCheck, Supervisor, and util-linux installed. Python discovery uses the
+active `python3`, matching the installed application. Supervisor configuration
+checks use `/usr/bin/python3` separately; override `SUPERVISOR_PYTHON` when needed.
+The runner checks shell syntax and ShellCheck before behavioral tests.
+Use `bash tests/run.sh --lint-only` for just syntax and ShellCheck. CI runs
 this on the host and the complete behavioral suite once in the AMD64 image.
 
 | Behavior | Coverage |
 | --- | --- |
+| Installed wheel, packaged dashboard, CLI entry points outside the checkout and import-safe startup validation | `test_packaging.py` |
 | Real dual-audio preservation/selection, missing-track retention, encoded publication and chat sidecar cleanup ordering | `test_audio_tracks.py` |
 | Webhook/ntfy/Gotify/Telegram payloads, credentials, rate limits, failed delivery retention and producers without Discord | `test_notification_providers.py` |
 | IRC/Pusher parsing, ping responses, reconnect persistence, collector shutdown, sidecar collisions and segment/full-broadcast chat ranges | `test_chat_archive.py` |
@@ -56,7 +65,7 @@ run by the image suite using its own 90-second and six-second fixture periods.
 These long fixtures are generated only for the HLS test, preserving the long
 opening regression without increasing every normalization test's workload.
 
-Run Python discovery with `/usr/bin/python3 -m unittest discover -s tests -p 'test_*.py' -v`,
+Run Python discovery with `python3 -m unittest discover -s tests -p 'test_*.py' -v`,
 or invoke a test file directly. Configure media durations with
 `TEST_MEDIA_INTRO_SECONDS` and `TEST_MEDIA_MAIN_SECONDS`. The independent HLS
 durations use `TEST_HLS_INTRO_SECONDS` and `TEST_HLS_MAIN_SECONDS`. Generated fixtures and

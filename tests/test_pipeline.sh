@@ -2,10 +2,11 @@
 # Negative cases deliberately log failures; assertions verify retained inputs.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../encode.sh
-source "$ROOT/encode.sh"
-# shellcheck source=../upload.sh
-source "$ROOT/upload.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/encode.sh
+source "$SRC/encode.sh"
+# shellcheck source=../src/upload.sh
+source "$SRC/upload.sh"
 TEST_ROOT=$(mktemp -d)
 cleanup() {
     local status=$?
@@ -150,8 +151,8 @@ printf 'partial' > "$RECORDING_JOB/capture.bin"
 recover_completed_recordings
 [[ -d "$RECORDING_JOB" ]]
 # Capture failures retain bytes in active, without a completion marker.
-# shellcheck source=../download.sh
-source "$ROOT/download.sh"
+# shellcheck source=../src/download.sh
+source "$SRC/download.sh"
 streamlink() {
     while (($#)); do
         if [[ "$1" == --output ]]; then printf 'partial capture' > "$2"; return 1; fi
@@ -180,10 +181,10 @@ complete_recording "$RECORDING_JOB"
 JOB="$WORK_DIR/normalize/${RECORDING_JOB##*/}"
 advance_job "$JOB" quarantine
 JOB="$WORK_DIR/quarantine/${JOB##*/}"
-bash "$ROOT/recover.sh" "$JOB"
+bash "$SRC/recover.sh" "$JOB"
 JOB="$WORK_DIR/normalize/${JOB##*/}"
 [[ -f "$JOB/normalized.json" && $(file_hash "$JOB/capture.bin") == "$original" ]]
-if bash "$ROOT/recover.sh" "$JOB"; then echo 'Existing manifest overwritten' >&2; exit 1; fi
+if bash "$SRC/recover.sh" "$JOB"; then echo 'Existing manifest overwritten' >&2; exit 1; fi
 [[ $(file_hash "$JOB/capture.bin") == "$original" ]]
 
 # Validation applies to old pending jobs at every consumer boundary.

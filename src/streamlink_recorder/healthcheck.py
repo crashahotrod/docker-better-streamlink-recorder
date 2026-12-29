@@ -21,5 +21,9 @@ def check(environ=os.environ, run=subprocess.run):
     return result.returncode == 0 and all(states.get(name) == 'RUNNING' for name in expected)
 
 
+def main():
+    return 0 if check() else 1
+
+
 if __name__ == '__main__':
-    sys.exit(0 if check() else 1)
+    sys.exit(main())

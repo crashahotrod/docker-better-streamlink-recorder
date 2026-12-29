@@ -2,8 +2,9 @@
 # Queue scheduling/state tests use handlers with observable filesystem results.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../pipeline.sh
-source "$ROOT/pipeline.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/pipeline.sh
+source "$SRC/pipeline.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 export MODE=twitch CHANNEL=queue SCRATCH_ROOT="$TEST_ROOT/scratch" STORAGE_DIR="$TEST_ROOT/storage"
@@ -80,7 +81,7 @@ chmod +x -- "$TEST_ROOT/bin/curl"
     flock -n 9
     if PATH="$TEST_ROOT/bin:$PATH" CLIENT_ID=example CLIENT_SECRET=example \
         TEST_NO_NETWORK_MARKER="$TEST_ROOT/network-attempt" \
-        timeout 3 bash "$ROOT/download.sh"; then
+        timeout 3 bash "$SRC/download.sh"; then
         echo 'Duplicate monitor started' >&2; exit 1
     else
         [[ $? -eq 1 ]]
@@ -111,8 +112,8 @@ outside="$TEST_ROOT/outside/recording.external"
 mkdir -p -- "$outside"
 printf 'keep' > "$outside/capture.bin"
 touch "$outside/completed"
-if bash "$ROOT/recover.sh" "$outside"; then echo 'External recovery job accepted' >&2; exit 1; fi
-if bash "$ROOT/recover.sh" "$partial"; then echo 'Unfinished recovery job accepted' >&2; exit 1; fi
+if bash "$SRC/recover.sh" "$outside"; then echo 'External recovery job accepted' >&2; exit 1; fi
+if bash "$SRC/recover.sh" "$partial"; then echo 'Unfinished recovery job accepted' >&2; exit 1; fi
 if remove_completed_job "$outside"; then echo 'External cleanup accepted' >&2; exit 1; fi
 [[ $(cat "$outside/capture.bin") == keep && -d "$partial" ]]
 printf 'PASS: retry deadlines/cap, queue progress, persisted flags, completion and recovery boundaries\n'

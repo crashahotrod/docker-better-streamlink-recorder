@@ -15,7 +15,7 @@ import threading
 import time
 import urllib.request
 
-from notifications import atomic_json
+from .notifications import atomic_json
 
 
 def irc_message(line):
@@ -232,7 +232,7 @@ def publish_session(session, storage, channel):
     publish(session, directory / (stem + '.mp4'))
 
 
-if __name__ == '__main__':
+def main():
     if len(sys.argv) != 4 or sys.argv[1] != 'publish':
         if len(sys.argv) == 4 and sys.argv[1] == 'session':
             publish_session(sys.argv[2], sys.argv[3], os.environ['CHANNEL'])
@@ -240,3 +240,7 @@ if __name__ == '__main__':
             raise SystemExit('Usage: chat_archive.py publish JOB FINAL_MEDIA | session SESSION STORAGE')
     else:
         publish(sys.argv[2], sys.argv[3])
+
+
+if __name__ == '__main__':
+    sys.exit(main())

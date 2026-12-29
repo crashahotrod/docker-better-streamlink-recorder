@@ -16,7 +16,7 @@ except ImportError:
     except ImportError:
         ZoneInfo = None
 
-from notifications import lock
+from .notifications import lock
 
 RETAINED_MEDIA = {'.mp4', '.ts', '.mkv'}
 MEDIA_EXTENSIONS = RETAINED_MEDIA | {
@@ -156,7 +156,7 @@ def prune_recordings(directory, days, now=None):
                     pass  # Nonempty folders, including unrelated metadata, are retained.
 
 
-if __name__ == '__main__':
+def main():
     if sys.argv[1] == 'quota-reset':
         print(next_quota_reset(int(sys.argv[2])))
     elif sys.argv[1] == 'quota-key':
@@ -167,3 +167,7 @@ if __name__ == '__main__':
         prune_recordings(sys.argv[2], int(sys.argv[3]))
     else:
         raise SystemExit('Unknown operation')
+
+
+if __name__ == '__main__':
+    sys.exit(main())

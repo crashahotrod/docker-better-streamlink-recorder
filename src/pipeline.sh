@@ -177,7 +177,7 @@ public_notifications_enabled() {
 
 queue_discord() {
     # Only local, atomic outbox writes happen in recording/processing workers.
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/notifications.py" enqueue "$1" "${3:-}" <<< "$2" || {
+    python3 -m streamlink_recorder.notifications enqueue "$1" "${3:-}" <<< "$2" || {
         echo '[Notifications] Could not queue notification; application work will continue.' >&2
         return 1
     }
@@ -363,12 +363,12 @@ prune_old_recordings() {
     [[ "$retention_days" =~ ^[0-9]+$ && "$retention_days" -gt 0 ]] || return 0
     local channel_storage="$STORAGE_DIR/$CHANNEL"
     [[ -d "$channel_storage" ]] || return 0
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/operations.py" prune-recordings "$channel_storage" "$retention_days" ||
+    python3 -m streamlink_recorder.operations prune-recordings "$channel_storage" "$retention_days" ||
         log_failure 'Storage retention deferred' "$channel_storage"
 }
 
 prune_quarantine() {
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/operations.py" prune-quarantine "$WORK_DIR" "${QUARANTINE_RETENTION_DAYS:-7}"
+    python3 -m streamlink_recorder.operations prune-quarantine "$WORK_DIR" "${QUARANTINE_RETENTION_DAYS:-7}"
 }
 
 run_post_publish() {
@@ -383,10 +383,8 @@ run_post_publish() {
     fi
 }
 
-MEDIA_TOOL="$(dirname -- "${BASH_SOURCE[0]}")/media.py"
-
 media_command() {
-    python3 "$MEDIA_TOOL" "$@"
+    python3 -m streamlink_recorder.media "$@"
 }
 
 quarantine_job() {
@@ -482,7 +480,7 @@ publish_part() (
     trap 'rm -f -- "$temporary/media.$extension"; rmdir -- "$temporary"' EXIT
     cp -- "$input" "$temporary/media.$extension" && cmp -s -- "$input" "$temporary/media.$extension" || return 1
     if [[ "$extension" == mp4 ]]; then
-        python3 "$(dirname -- "${BASH_SOURCE[0]}")/content.py" embed "$job" "$id" "$temporary/media.$extension" || return 1
+        python3 -m streamlink_recorder.content embed "$job" "$id" "$temporary/media.$extension" || return 1
         exiftool -q -q -title="$title" -api largefilesupport=1 -overwrite_original "$temporary/media.$extension" || return 1
     fi
     verify_part "$job" "$id" "$temporary/media.$extension" --publication || return 1
@@ -494,7 +492,7 @@ publish_part() (
 )
 
 publish_sidecars() {
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/publication.py" part "$1" "$2" "$3" || return 1
+    python3 -m streamlink_recorder.publication part "$1" "$2" "$3" || return 1
     # Cloud retries can reach this through an already committed local file.
     if [[ -n "${POST_PUBLISH_COMMAND:-}" && ! -f "$1/parts/$2.post-published" ]]; then
         run_post_publish "$3"
@@ -523,7 +521,7 @@ remove_completed_job() {
     done < <(part_ids "$job")
     retired="${job%/*}/.completed.${job##*/}"
     if [[ -f "$job/segment-index" ]]; then
-        python3 "$(dirname -- "${BASH_SOURCE[0]}")/segment_capture.py" receipt "$job" || return 1
+        python3 -m streamlink_recorder.segment_capture receipt "$job" || return 1
     fi
     [[ ! -e "$retired" ]] || return 1
     mv -T -n -- "$job" "$retired" && [[ ! -d "$job" ]] || return 1
@@ -609,7 +607,7 @@ complete_recording() {
 
 normalize_job() {
     if [[ -f "$1/segment-index" && ! -f "$1/normalized.json" ]]; then
-        python3 "$(dirname -- "${BASH_SOURCE[0]}")/segment_capture.py" space "$1" || return 1
+        python3 -m streamlink_recorder.segment_capture space "$1" || return 1
     fi
     ensure_normalized_job "$1" && route_recording "$1"
 }
@@ -617,7 +615,7 @@ normalize_job() {
 recover_completed_recordings() {
     local job input
     if [[ "${AUTO_RECOVER_INTERRUPTED:-false}" == true ]]; then
-        python3 "$(dirname -- "${BASH_SOURCE[0]}")/session_recovery.py" recover-all "$WORK_DIR" || true
+        python3 -m streamlink_recorder.session_recovery recover-all "$WORK_DIR" || true
     fi
     while IFS= read -r -d '' job; do
         # The catch-up CLI owns its completion handoff and duplicate-VOD state.

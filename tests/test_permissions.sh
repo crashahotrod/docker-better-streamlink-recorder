@@ -3,8 +3,9 @@
 set -euo pipefail
 [[ "$EUID" -eq 0 ]] || { echo 'Run this check as root with TEST_APP_USER set.' >&2; exit 1; }
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../entrypoint.sh
-source "$ROOT/entrypoint.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/entrypoint.sh
+source "$SRC/entrypoint.sh"
 TEST_ROOT=$(mktemp -d)
 GPU_TEST_GROUP=''
 trap 'if [[ -n "$GPU_TEST_GROUP" ]]; then groupdel "$GPU_TEST_GROUP"; fi; find "$TEST_ROOT" -depth -delete' EXIT
@@ -13,7 +14,7 @@ chmod 755 -- "$TEST_ROOT"
 # Stage only the library needed by the app user, without changing checkout ACLs.
 mkdir -- "$TEST_ROOT/tools"
 chmod 755 -- "$TEST_ROOT/tools"
-cp -- "$ROOT/pipeline.sh" "$TEST_ROOT/tools/pipeline.sh"
+cp -- "$SRC/pipeline.sh" "$TEST_ROOT/tools/pipeline.sh"
 chmod 644 -- "$TEST_ROOT/tools/pipeline.sh"
 export MODE=twitch CHANNEL=test CLIENT_ID=example CLIENT_SECRET=example
 export USER_NAME="${TEST_APP_USER:?Set TEST_APP_USER to an existing non-root user}"

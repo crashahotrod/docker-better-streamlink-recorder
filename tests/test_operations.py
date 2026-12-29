@@ -1,6 +1,5 @@
 """Worker health and quota boundaries, including daylight saving transitions."""
 import datetime
-import importlib.util
 import json
 import os
 import pathlib
@@ -10,17 +9,11 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+SRC = ROOT / 'src'
 
 
-def module(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / (name + '.py'))
-    result = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(result)
-    return result
 
-
-health = module('healthcheck')
-operations = module('operations')
+from streamlink_recorder import healthcheck as health, operations
 
 
 class HealthTests(unittest.TestCase):
@@ -269,12 +262,12 @@ class StorageRetentionTests(unittest.TestCase):
                     return converted
             return path_str
 
-        root_posix = to_bash_path(ROOT)
+        src_posix = to_bash_path(SRC)
         storage_posix = to_bash_path(self.root)
         scratch_posix = to_bash_path(self.root / 'scratch')
         cmd = (f'export MODE=twitch CHANNEL=channel STORAGE_DIR="{storage_posix}" '
                f'SCRATCH_ROOT="{scratch_posix}" RETENTION_DAYS=7; '
-               f'source "{root_posix}/pipeline.sh"; pipeline_init; prune_old_recordings')
+               f'source "{src_posix}/pipeline.sh"; pipeline_init; prune_old_recordings')
         result = subprocess.run(['bash', '-c', cmd],
                                 capture_output=True, text=True, timeout=10,
                                 env=dict(os.environ, MODE='twitch', CHANNEL='channel', STORAGE_DIR=storage_posix,

@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from notifications import atomic_json, read_json
+from .notifications import atomic_json, read_json
 
 
 def validate_config(environ=os.environ):

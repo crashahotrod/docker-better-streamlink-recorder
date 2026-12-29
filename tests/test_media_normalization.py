@@ -5,7 +5,6 @@ TEST_MEDIA_INTRO_SECONDS and TEST_MEDIA_MAIN_SECONDS control fixture durations.
 """
 import functools
 import http.server
-import importlib.util
 import json
 import os
 import pathlib
@@ -18,9 +17,8 @@ import unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('media', ROOT / 'media.py')
-media = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(media)
+SRC = ROOT / 'src'
+from streamlink_recorder import media
 
 
 class MediaNormalizationTests(unittest.TestCase):
@@ -81,7 +79,7 @@ class MediaNormalizationTests(unittest.TestCase):
         return json.loads((self.job / 'normalized.json').read_text())
 
     def cli(self, *arguments):
-        result = subprocess.run(['python3', str(ROOT / 'media.py'), arguments[0], str(self.job),
+        result = subprocess.run(['python3', '-m', 'streamlink_recorder.media', arguments[0], str(self.job),
                                  *map(str, arguments[1:])], capture_output=True, text=True, timeout=60)
         (self.job / 'cli.stdout').write_text(result.stdout)
         (self.job / 'cli.stderr').write_text(result.stderr)
@@ -143,7 +141,7 @@ unset -f exiftool
 publish_recording "$job"
 [[ ! -d "$job" ]]
 '''
-        result = subprocess.run(['bash', '-c', script, 'test', str(ROOT)],
+        result = subprocess.run(['bash', '-c', script, 'test', str(SRC)],
             env={**os.environ, 'SCRATCH_ROOT': str(self.job / 'scratch'),
                  'STORAGE_DIR': str(self.job / 'storage'), 'MODE': 'kick', 'CHANNEL': 'packets',
                  'VALIDATION_MODE': 'packets', 'ENCODE': 'false', 'UPLOAD': 'false', 'REMUX': 'true',
@@ -366,7 +364,7 @@ publish_recording "$job"
         truncated = self.job / 'short.mp4'
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(self.job / 'parts/0001.mp4'),
                         '-t', '0.5', '-c', 'copy', str(truncated)], check=True)
-        result = subprocess.run(['python3', str(ROOT / 'media.py'), 'verify', str(self.job),
+        result = subprocess.run(['python3', '-m', 'streamlink_recorder.media', 'verify', str(self.job),
                                  '0001', str(truncated), '--encoded'], stderr=subprocess.PIPE)
         self.assertEqual(2, result.returncode)
         self.assertEqual(self.original, media.digest(self.job / 'capture.bin'))
@@ -660,7 +658,7 @@ done
                                LOCAL_HLS_URL=f'http://127.0.0.1:{server.server_port}/test.m3u8',
                                DISCORD_WEBHOOK_URL='', TWITCH_USER_TOKEN='')
             with (self.job / 'routes.log').open('wb') as log:
-                subprocess.run(['bash', '-c', script, 'regression', str(ROOT)], env=environment,
+                subprocess.run(['bash', '-c', script, 'regression', str(SRC)], env=environment,
                                stdout=log, stderr=log, check=True, timeout=180)
             calls = [json.loads(line) for line in (self.job / 'streamlink-calls.jsonl').read_text().splitlines()]
             self.assertEqual(16, len(calls))

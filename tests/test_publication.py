@@ -7,11 +7,11 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-import segment_capture
+SRC = ROOT / 'src'
+
+from streamlink_recorder import segment_capture
 
 
 @unittest.skipUnless(os.name == 'posix' and all(shutil.which(tool) for tool in
@@ -71,7 +71,7 @@ publish_recording "$job"
 [[ ! -d "$job" ]]
 [[ $(wc -l < "$HOOK_LOG") == 1 ]]
 '''
-            result = subprocess.run(['bash', '-c', script, 'test', str(ROOT)], text=True,
+            result = subprocess.run(['bash', '-c', script, 'test', str(SRC)], text=True,
                 capture_output=True, timeout=45, env={**os.environ, 'MODE': 'twitch', 'CHANNEL': 'test',
                 'SCRATCH_ROOT': str(root / 'scratch'), 'STORAGE_DIR': str(root / 'storage'),
                 'RCLONE_REMOTE': str(root / 'remote'), 'RCLONE_RETRIES': '1', 'FIXTURE': str(source),

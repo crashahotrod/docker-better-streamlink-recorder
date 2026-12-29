@@ -7,9 +7,8 @@ import unittest
 import types
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import chat_archive
-import capture
+from streamlink_recorder import chat_archive
+from streamlink_recorder import capture
 
 
 class ChatTests(unittest.TestCase):

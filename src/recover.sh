@@ -10,7 +10,7 @@ job=$(realpath -e -- "$1")
 if [[ "${job%/*}" == "$WORK_DIR/sessions" ]]; then
     exec 9> "$WORK_DIR/download.lock"
     flock -n 9 || { echo 'Stop the recorder before recovering a segmented session.' >&2; exit 1; }
-    exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/session_recovery.py" recover "$WORK_DIR" "$job"
+    exec python3 -m streamlink_recorder.session_recovery recover "$WORK_DIR" "$job"
 fi
 # Retention and manual quarantine recovery must not process the same job concurrently.
 exec 6> "$WORK_DIR/quarantine.lock"

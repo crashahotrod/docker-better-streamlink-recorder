@@ -7,8 +7,8 @@ import signal
 import subprocess
 import sys
 
-from chat_archive import ChatArchive
-from content import ChapterPoller
+from .chat_archive import ChatArchive
+from .content import ChapterPoller
 
 
 def stop(process, grace=90):
@@ -70,7 +70,7 @@ def capture(directory, command, minimum_gb, interval=5, usage=shutil.disk_usage,
                 signal.signal(sig, handler)
 
 
-if __name__ == '__main__':
+def main():
     directory, separator, *command = sys.argv[1:]
     if separator != '--' or not command:
         raise SystemExit('Usage: capture.py DIRECTORY -- COMMAND [ARGS...]')
@@ -82,3 +82,7 @@ if __name__ == '__main__':
         writer_fds = ()
     raise SystemExit(capture(pathlib.Path(directory), command, int(os.environ.get('MIN_FREE_SPACE_GB') or '0'),
                              pass_fds=writer_fds, chat=ChatArchive(directory), chapters=ChapterPoller(directory)))
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -36,7 +36,7 @@ PY
 upload_job() (
     local job="$1" id input title recorded_date encode count part_title segment=''
     local uploader_output video_id video_url notify_msg now reset_time wait_hours quota_key quota_file retry_at=0
-    quota_key=$(python3 "$(dirname -- "${BASH_SOURCE[0]}")/operations.py" quota-key \
+    quota_key=$(python3 -m streamlink_recorder.operations quota-key \
         "${CONFIG_DIR:-/config}/youtubeuploader_client_secrets.json") || return 1
     quota_file="${SCRATCH_ROOT:-/etc/streamlink/scratch}/youtube-quota/$quota_key.retry-at"
     # Serialize clients across channel workers sharing the persistent scratch root.
@@ -80,12 +80,12 @@ PY
         local raw_description final_description final_tags
         raw_description="${YOUTUBE_DESCRIPTION:-Uploaded Automatically by ${UPLOAD_BOT_NAME:?}}"
         final_description=$(format_youtube_template "$raw_description" "$part_title" "$id" "$count" "$segment") || final_description="$raw_description"
-        final_description=$(python3 "$(dirname -- "${BASH_SOURCE[0]}")/content.py" description "$job" "$id" "$final_description") || return 1
+        final_description=$(python3 -m streamlink_recorder.content description "$job" "$id" "$final_description") || return 1
 
         local thumbnail="$job/parts/$id.thumbnail.jpg"
         if [[ "${YOUTUBE_UPLOAD_THUMBNAIL:-true}" == true ]]; then
             if [[ ! -s "$thumbnail" ]]; then
-                python3 "$(dirname -- "${BASH_SOURCE[0]}")/content.py" thumbnail "$input" "$thumbnail" 2>/dev/null || true
+                python3 -m streamlink_recorder.content thumbnail "$input" "$thumbnail" 2>/dev/null || true
                 if [[ -s "$thumbnail" ]]; then
                     local thumb_size
                     thumb_size=$(stat -c %s "$thumbnail" 2>/dev/null || stat -f %z "$thumbnail" 2>/dev/null || wc -c < "$thumbnail" 2>/dev/null || echo 0)
@@ -128,7 +128,7 @@ PY
             if grep -qE 'quotaExceeded|uploadLimitExceeded' "$uploader_output"; then
                 rm -f "$uploader_output"
                 now=$(date +%s)
-                reset_time=$(python3 "$(dirname -- "${BASH_SOURCE[0]}")/operations.py" quota-reset "$now") || return 1
+                reset_time=$(python3 -m streamlink_recorder.operations quota-reset "$now") || return 1
                 if [[ "$reset_time" =~ ^[0-9]+$ ]] && (( reset_time > 0 )); then
                     write_state "$quota_file" "$reset_time" &&
                         write_state "$job/upload.retry-at" "$reset_time" || return 1

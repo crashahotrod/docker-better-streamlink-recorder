@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Small read-only HTTP interface to the existing atomic status exporter."""
 import functools
+from importlib.resources import files
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -68,7 +70,7 @@ class StatusHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         route = urllib.parse.urlsplit(self.path).path
         if route in ('/', '/index.html'):
-            self.respond(200, Path(__file__).with_name('dashboard.html').read_bytes(), 'text/html; charset=utf-8')
+            self.respond(200, files('streamlink_recorder').joinpath('dashboard.html').read_bytes(), 'text/html; charset=utf-8')
         elif route in ('/status.json', '/healthz', '/metrics'):
             try:
                 with (self.work / 'status.json').open('rb') as source:
@@ -98,9 +100,13 @@ def make_server(work, host='0.0.0.0', port=8080):
     return ThreadingHTTPServer((host, port), functools.partial(StatusHandler, work=work))
 
 
-if __name__ == '__main__':
+def main():
     work = Path(os.environ.get('SCRATCH_ROOT', '/etc/streamlink/scratch')) / os.environ['MODE'] / os.environ['CHANNEL'] / 'queue-v2'
     with make_server(work, os.environ.get('HTTP_STATUS_HOST', '0.0.0.0'),
                      int(os.environ.get('HTTP_STATUS_PORT', '8080'))) as server:
         print(f'[Status] Read-only dashboard listening on port {server.server_port}', flush=True)
         server.serve_forever()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -4,8 +4,9 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../encode.sh
-source "$ROOT/encode.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/encode.sh
+source "$SRC/encode.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 declare -a parsed_args=()

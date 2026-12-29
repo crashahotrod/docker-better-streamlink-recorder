@@ -2,8 +2,11 @@
 # Small offline end-to-end smoke check for each advertised image architecture.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../pipeline.sh
-source "$ROOT/pipeline.sh"
+SRC="$ROOT/src"
+# The image installs this test beside the runtime tools, without a src directory.
+if [[ -f "$ROOT/pipeline.sh" ]]; then SRC="$ROOT"; fi
+# shellcheck source=../src/pipeline.sh
+source "$SRC/pipeline.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 export SCRATCH_ROOT="$TEST_ROOT/scratch" STORAGE_DIR="$TEST_ROOT/storage"

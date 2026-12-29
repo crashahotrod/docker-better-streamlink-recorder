@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "better-streamlink-recorder"
+version = "0.1.0"
+description = "Twitch and Kick recording, media processing, and publication helpers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["websocket-client>=1.9.2,<2"]
+
+[project.optional-dependencies]
+dev = ["build>=1,<2"]
+
+[project.scripts]
+recorder-media = "streamlink_recorder.media:main"
+recorder-capture = "streamlink_recorder.capture:main"
+recorder-segments = "streamlink_recorder.segment_capture:main"
+recorder-recovery = "streamlink_recorder.session_recovery:main"
+recorder-notifications = "streamlink_recorder.notifications:main"
+recorder-status = "streamlink_recorder.status_server:main"
+recorder-healthcheck = "streamlink_recorder.healthcheck:main"
+recorder-validate-content = "streamlink_recorder.validate_content:main"
+recorder-content = "streamlink_recorder.content:main"
+recorder-publication = "streamlink_recorder.publication:main"
+recorder-chat = "streamlink_recorder.chat_archive:main"
+recorder-operations = "streamlink_recorder.operations:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["streamlink_recorder*"]
+
+[tool.setuptools.package-data]
+streamlink_recorder = ["dashboard.html"]

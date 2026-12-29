@@ -1,5 +1,4 @@
 """Exercise the persistent notification worker with mocked HTTP only."""
-import importlib.util
 import io
 import json
 import pathlib
@@ -9,9 +8,7 @@ import urllib.error
 from unittest.mock import Mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('notifications', ROOT / 'notifications.py')
-discord = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(discord)
+from streamlink_recorder import notifications as discord
 
 
 class Response:

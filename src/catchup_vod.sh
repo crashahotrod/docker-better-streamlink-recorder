@@ -8,7 +8,7 @@ capture_vod() {
     local capture_pid capture_status=0 saved_term saved_int
     saved_term=$(trap -p TERM)
     saved_int=$(trap -p INT)
-    ARCHIVE_CHAT=false STREAM_CHAPTERS=false python3 "$(dirname -- "${BASH_SOURCE[0]}")/capture.py" "$@" <&0 &
+    ARCHIVE_CHAT=false STREAM_CHAPTERS=false python3 -m streamlink_recorder.capture "$@" <&0 &
     capture_pid=$!
     trap 'kill -TERM "$capture_pid" 2>/dev/null || true' TERM INT
     while true; do

@@ -3,13 +3,11 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import cloud_sync
+from streamlink_recorder import cloud_sync
 
 
 class CloudTests(unittest.TestCase):

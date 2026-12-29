@@ -1,1 +1,2 @@
 *.sh text eol=lf
+docker/dependencies/*-modules.txt text eol=lf

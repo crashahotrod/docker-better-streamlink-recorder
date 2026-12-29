@@ -121,9 +121,9 @@ record_stream() {
     output="$RECORDING_JOB/capture.bin"
     quality="${STREAM_QUALITY:-best}"
     if [[ "${YOUTUBE_SPLITTING:-false}" == true ]]; then
-        if python3 "$(dirname -- "${BASH_SOURCE[0]}")/segment_capture.py" capture "$RECORDING_JOB" -- \
+        if python3 -m streamlink_recorder.segment_capture capture "$RECORDING_JOB" -- \
             streamlink "${STREAMLINK_ARGS[@]}" --stdout "$url" "$quality"; then
-            python3 "$(dirname -- "${BASH_SOURCE[0]}")/publication.py" session \
+            python3 -m streamlink_recorder.publication session \
                 "$WORK_DIR/sessions/${RECORDING_JOB##*/}" "$STORAGE_DIR" || \
                 log_failure 'Broadcast sidecar/cloud publication pending; audit worker will retry' "$RECORDING_JOB"
             notify_recording_completed "$WORK_DIR/sessions/${RECORDING_JOB##*/}" || true
@@ -134,7 +134,7 @@ record_stream() {
         log_failure 'Segmented capture failed' "$RECORDING_JOB"
         return 1
     fi
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/capture.py" "$RECORDING_JOB" -- \
+    python3 -m streamlink_recorder.capture "$RECORDING_JOB" -- \
         streamlink "${STREAMLINK_ARGS[@]}" --output "$output" "$url" "$quality" || capture_status=$?
     if (( capture_status == 75 )); then
         local available_gb

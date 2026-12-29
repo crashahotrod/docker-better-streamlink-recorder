@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../catchup_vod.sh
-source "$ROOT/catchup_vod.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/catchup_vod.sh
+source "$SRC/catchup_vod.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 export MODE=twitch CHANNEL=test CLIENT_ID=example CLIENT_SECRET=example

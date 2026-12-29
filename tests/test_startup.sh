@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../entrypoint.sh
-source "$ROOT/entrypoint.sh"
+SRC="$ROOT/src"
+# shellcheck source=../src/entrypoint.sh
+source "$SRC/entrypoint.sh"
 TEST_ROOT=$(mktemp -d)
 trap 'find "$TEST_ROOT" -depth -delete' EXIT
 export MODE=twitch CHANNEL=test CLIENT_ID=example CLIENT_SECRET=example USER_NAME=apps

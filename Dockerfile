@@ -3,7 +3,7 @@ ENV GOTOOLCHAIN=local
 ARG YTU_RELEASE=v1.25.5
 WORKDIR /src
 RUN git clone --depth 1 --branch "${YTU_RELEASE}" https://github.com/porjo/youtubeuploader.git .
-COPY build/go-modules.txt build/uploader-modules.txt /tmp/
+COPY docker/dependencies/go-modules.txt docker/dependencies/uploader-modules.txt /tmp/
 # Keep upstream application code while replacing vulnerable transitive libraries.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     cat /tmp/go-modules.txt /tmp/uploader-modules.txt | xargs go get && \
@@ -33,7 +33,7 @@ ENV GOTOOLCHAIN=local
 ARG RCLONE_RELEASE=v1.75.2
 WORKDIR /src
 RUN git clone --depth 1 --branch "${RCLONE_RELEASE}" https://github.com/rclone/rclone.git .
-COPY build/go-modules.txt /tmp/go-modules.txt
+COPY docker/dependencies/go-modules.txt /tmp/go-modules.txt
 # Apply the same security fixes to both bundled Go applications.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     xargs go get < /tmp/go-modules.txt && go mod tidy && go mod verify
@@ -64,6 +64,12 @@ ENV streamlinkCommit=a685512a746a99a429b2678e2718c1ee85ba9f6c
 RUN pip3 install --no-cache-dir --root-user-action=ignore --prefix=/install certifi==2026.10.19 git+https://github.com/streamlink/streamlink.git@${streamlinkCommit}
 RUN pip3 install --no-cache-dir --root-user-action=ignore --prefix=/install websocket-client==1.9.2
 RUN sed -i '/arguments.extend(\[/a \                "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",' /install/lib/python3.12/site-packages/streamlink/webbrowser/chromium.py
+
+FROM python:3.12-slim-bookworm AS recorder
+WORKDIR /build
+COPY pyproject.toml README.md LICENSE ./
+COPY src/streamlink_recorder/ ./src/streamlink_recorder/
+RUN pip3 wheel --no-cache-dir --no-deps --wheel-dir /wheels .
 
 FROM python:3.12-slim-bookworm AS runtime
 LABEL org.opencontainers.image.authors="crashahotrod@gmail.com"
@@ -104,18 +110,13 @@ RUN mkdir -p /etc/streamlink/tools
 RUN mkdir -p /etc/streamlink/scratch
 RUN mkdir -p /var/run/dbus
 
-COPY ./download.sh /etc/streamlink/tools/
-COPY ./pipeline.sh ./publish.sh ./normalize.sh ./recover.sh ./status.sh ./audit.sh ./media.py /etc/streamlink/tools/
-COPY ./notifications.py ./operations.py ./healthcheck.py ./segment_capture.py ./session_recovery.py ./capture.py /etc/streamlink/tools/
-COPY ./chat_archive.py ./status_server.py ./dashboard.html /etc/streamlink/tools/
-COPY ./content.py ./cloud_sync.py ./publication.py ./validate_content.py ./catchup_vod.sh /etc/streamlink/tools/
-COPY ./encode.sh /etc/streamlink/tools/
-COPY ./upload.sh /etc/streamlink/tools/
-COPY ./supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY pipeline.sh media.py /usr/local/bin/
-COPY notifications.py chat_archive.py /usr/local/bin/
-COPY content.py cloud_sync.py publication.py validate_content.py /usr/local/bin/
+COPY --from=recorder /wheels/ /tmp/recorder-wheels/
+RUN pip3 install --no-cache-dir --root-user-action=ignore --no-deps /tmp/recorder-wheels/*.whl && \
+    pip3 check && rm -rf /tmp/recorder-wheels
+COPY src/download.sh src/pipeline.sh src/publish.sh src/normalize.sh src/recover.sh src/status.sh src/audit.sh /etc/streamlink/tools/
+COPY src/catchup_vod.sh src/encode.sh src/upload.sh /etc/streamlink/tools/
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY src/entrypoint.sh src/pipeline.sh /usr/local/bin/
 EXPOSE 8080
 COPY LICENSE /usr/share/doc/streamlink-recorder/LICENSE
 RUN chmod +x /etc/streamlink/tools/*.sh /usr/local/bin/entrypoint.sh && \
@@ -123,7 +124,7 @@ RUN chmod +x /etc/streamlink/tools/*.sh /usr/local/bin/entrypoint.sh && \
     ln -sf /etc/supervisor/conf.d/supervisord.conf /etc/supervisord.conf
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD ["python3", "/etc/streamlink/tools/healthcheck.py"]
+    CMD ["python3", "-m", "streamlink_recorder.healthcheck"]
 
 ENTRYPOINT ["/usr/bin/tini", "--","entrypoint.sh"]
 CMD ["supervisord", "-n", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

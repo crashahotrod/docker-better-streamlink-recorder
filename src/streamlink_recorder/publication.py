@@ -4,9 +4,9 @@ import os
 from pathlib import Path
 import sys
 
-import chat_archive
-import content
-from cloud_sync import sync_files
+from . import chat_archive
+from . import content
+from .cloud_sync import sync_files
 
 
 def publish_part(job, identity, final):
@@ -42,7 +42,7 @@ def publish_session(session, storage, channel):
     sync_files(files, session / 'broadcast.cloud.json')
 
 
-if __name__ == '__main__':
+def main():
     try:
         operation, *args = sys.argv[1:]
         if operation == 'part':
@@ -52,3 +52,7 @@ if __name__ == '__main__':
     except Exception:
         print('[Publication] Sidecar or cloud publication failed; scratch retained for retry.', file=sys.stderr)
         raise SystemExit(1) from None
+
+
+if __name__ == '__main__':
+    sys.exit(main())

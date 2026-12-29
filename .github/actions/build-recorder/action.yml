@@ -51,6 +51,8 @@ runs:
         platforms: ${{ inputs.platform }}
         load: true
         pull: true
+        # Refresh Debian packages on every build while retaining Go build layers.
+        no-cache-filters: runtime
         tags: ${{ inputs.image }}
         labels: ${{ inputs.labels }}
         cache-from: type=gha,scope=recorder-${{ inputs.arch }}

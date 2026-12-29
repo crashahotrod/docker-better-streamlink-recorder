@@ -814,10 +814,12 @@ tiny-video benchmark. Tests never use live uploads or service credentials.
 ## Releases and dependency updates
 
 The image uses the maintained Python 3.12 slim Bookworm base. The uploader is
-built from its tagged upstream source using Go 1.26.10 and the security updates
+built from its tagged upstream source using Go 1.26.12 and the security updates
 pinned in `build/go-modules.txt` and `build/uploader-modules.txt`; its upstream
 tests run during the build. Both the uploader and rclone apply the shared Go
-module pins, including `golang.org/x/net` v0.62.0 for CVE-2026-78661.
+module pins, including `golang.org/x/net` v0.65.0 and
+`github.com/klauspost/compress` v1.20.5. The runtime upgrades installed Debian
+packages and requires minimum security versions of Chromium, Expat, and librsvg.
 Build tools stay in separate build stages. Keep persistent
 scratch/storage volumes when upgrading; do not prune pending or quarantined jobs.
 
@@ -841,6 +843,8 @@ A shared composite action at
 BuildKit layers and Go module/compiler caches. The Go caches are explicitly
 injected into and extracted from BuildKit cache mounts so they survive hosted
 runner replacement. Both image CI and dependency automation use these caches.
+The runtime stage bypasses the layer cache so Debian security updates are
+installed on every CI build; the Go build stages remain cached.
 Cold dependency builds still take longer than warm source-only builds.
 
 On pushes and manual runs, each verified image is uploaded to Docker Hub and

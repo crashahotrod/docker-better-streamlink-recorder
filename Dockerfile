@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.26.10-bookworm AS uploader
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS uploader
 ENV GOTOOLCHAIN=local
 ARG YTU_RELEASE=v1.25.5
 WORKDIR /src
@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
             -exec cp '{}' "/out/licenses/$module/" \;; \
     done
 
-FROM --platform=$BUILDPLATFORM golang:1.26.10-bookworm AS rclone
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS rclone
 ENV GOTOOLCHAIN=local
 ARG RCLONE_RELEASE=v1.75.2
 WORKDIR /src
@@ -74,10 +74,17 @@ ARG GROUP_ID=568
 ENV USER_NAME=${USER_NAME}
 ENV HTTP_STATUS_ENABLED=false
 RUN groupadd -r -g ${GROUP_ID} ${USER_NAME} && useradd -r -u ${USER_ID} -g ${USER_NAME} -m -s /bin/bash ${USER_NAME}
-# CVE-2026-96889: require Debian's fixed librsvg, including on cached builds.
+# Require Debian security updates; fail the build if a mirror is still stale.
 ARG LIBRSVG_MIN_VERSION=2.54.7+dfsg-1~deb12u2
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates supervisor jq inotify-tools ffmpeg exiftool chromium chromium-driver gosu libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2 dbus-x11 tini util-linux tzdata librsvg2-2 && \
+ARG CHROMIUM_MIN_VERSION=156.0.8078.159-1~deb12u1
+ARG EXPAT_MIN_VERSION=2.5.0-1+deb12u6
+RUN apt-get update && apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends curl ca-certificates supervisor jq inotify-tools ffmpeg exiftool chromium chromium-driver gosu libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2 dbus-x11 tini util-linux tzdata librsvg2-2 libexpat1 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' librsvg2-2)" ge "$LIBRSVG_MIN_VERSION" && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libexpat1)" ge "$EXPAT_MIN_VERSION" && \
+    for package in chromium chromium-common chromium-driver; do \
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge "$CHROMIUM_MIN_VERSION" || exit 1; \
+    done && \
     rm -rf /var/lib/apt/lists/*
 RUN apt-get update && apt-get install -y --no-install-recommends mesa-va-drivers && \
     if [ "$(dpkg --print-architecture)" = amd64 ]; then \

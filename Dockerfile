@@ -1,6 +1,6 @@
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS uploader
 ENV GOTOOLCHAIN=local
-ARG YTU_RELEASE=v1.25.5
+ARG YTU_RELEASE=v1.26.0
 WORKDIR /src
 RUN git clone --depth 1 --branch "${YTU_RELEASE}" https://github.com/porjo/youtubeuploader.git .
 COPY docker/dependencies/go-modules.txt docker/dependencies/uploader-modules.txt /tmp/
@@ -59,7 +59,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     done
 
 FROM python:3.12-bookworm AS streamlink
-ENV streamlinkCommit=a685512a746a99a429b2678e2718c1ee85ba9f6c
+ENV streamlinkCommit=ce38c8419c123822da67cd5c13b9f614a146526e
 # Keep the certificate bundle above the critical advisory's fixed release.
 RUN pip3 install --no-cache-dir --root-user-action=ignore --prefix=/install certifi==2026.10.19 git+https://github.com/streamlink/streamlink.git@${streamlinkCommit}
 RUN pip3 install --no-cache-dir --root-user-action=ignore --prefix=/install websocket-client==1.9.2

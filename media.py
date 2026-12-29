@@ -19,6 +19,10 @@ class UnsafeMedia(Exception):
     pass
 
 
+class PacketValidationUnsupported(Exception):
+    """An exact packet comparison requires a full-validation fallback."""
+
+
 ERRORS = re.compile(r'non-existing PPS|decode_slice_header|no frame!|invalid data|'
                     r'error (?:while|opening|submitting|processing|decoding)|'
                     r'decoder thread returned error|corrupt|missing picture|'
@@ -290,6 +294,7 @@ class Tools:
             raise UnsafeMedia('Packet fingerprint coverage is incomplete')
         result['packet_hashes'] = [hashes[s['index']].hexdigest() for s in streams]
         result['packet_timing_hashes'] = [packet_timing[s['index']].hexdigest() for s in streams]
+        result['validation_mode'] = 'full' if deep else 'packets'
         packet_file.unlink()
         if not deep:
             return result
@@ -412,6 +417,8 @@ def compare(expected, actual, lossless=True, packet_copy=False):
 
 
 def combined(reports):
+    if len(reports) == 1 and reports[0].get('validation_mode') == 'packets':
+        return public(reports[0]).copy()
     result = public(reports[0]).copy()
     result['packets'] = [sum(r['packets'][i] for r in reports) for i in range(len(result['packets']))]
     result['frames'] = [sum(r['frames'][i] for r in reports) for i in range(len(result['frames']))]
@@ -442,7 +449,25 @@ def combined(reports):
     return result
 
 
-def normalize(job):
+def validation_mode(job):
+    # Legacy jobs keep full validation, independent of the current environment.
+    path = pathlib.Path(job) / 'validation-mode'
+    mode = path.read_text().strip() if path.exists() else 'full'
+    if mode not in ('full', 'packets'):
+        raise UnsafeMedia('Invalid recorded validation mode')
+    return mode
+
+
+def normalize(job, recovery=False):
+    requested = validation_mode(job)
+    try:
+        _normalize(job, requested, 'Manual recovery requires full validation' if recovery else None)
+    except PacketValidationUnsupported as error:
+        # Keep diagnostics from the packet attempt and retry from the original.
+        _normalize(job, requested, str(error))
+
+
+def _normalize(job, requested, fallback=None):
     job = pathlib.Path(job).resolve()
     policy = audio_track(job)
     if (job / 'uploaded').exists() or (job / 'published.sha256').exists():
@@ -454,6 +479,23 @@ def normalize(job):
     attempt = job / 'diagnostics' / f'normalize-{time.time_ns()}'
     tools = Tools(attempt)
     container, indexed = periods(source)
+    if requested == 'packets' and fallback is None:
+        encode = job / 'encode-required'
+        if encode.exists() and encode.read_text().strip() != 'false':
+            fallback = 'Encoding requires full validation'
+        elif len(indexed) != 1:
+            fallback = 'Multiple source periods require full validation'
+        elif policy != 'all':
+            fallback = 'Audio selection requires full validation'
+        elif (job / 'segment-index').exists():
+            fallback = 'Segmented recordings require full validation'
+    deep = requested == 'full' or fallback is not None
+    effective = 'full' if deep else 'packets'
+    validation = {'requested_validation_mode': requested, 'validation_mode': effective}
+    if fallback is not None:
+        validation['validation_fallback'] = fallback
+        print(f'[Media] Using full validation: {fallback}', file=sys.stderr)
+    atomic_json(attempt / 'validation-policy.json', validation)
     source_hash = digest(source)
     remux = (job / 'remux-required').read_text().strip() == 'true' if (job / 'remux-required').exists() else False
     parts = job / 'parts'
@@ -466,7 +508,7 @@ def normalize(job):
         for i, period in enumerate(indexed, 1):
             path = work / f'period-{i:04d}.{ "mp4" if container == "mp4" else "ts"}'
             copy_range(source, path, period['start'], period['end'])
-            report = tools.inspect(path, work)
+            report = tools.inspect(path, work, deep=deep)
             for track in period['tracks'].values():
                 if track.get('handler') in ('vide', 'soun'):
                     try:
@@ -493,7 +535,7 @@ def normalize(job):
                 groups.append([item])
         output_parts = work / 'parts'
         output_parts.mkdir()
-        manifest = {'version': 1, 'capture': {'file': source.name, 'sha256': source_hash,
+        manifest = {'version': 1, **validation, 'capture': {'file': source.name, 'sha256': source_hash,
                     'format': container, 'size': source.stat().st_size, 'audio_track': policy}, 'periods': [], 'parts': []}
         for i, (path, report, period) in enumerate(prepared, 1):
             manifest['periods'].append({'number': i, 'start': period['start'], 'end': period['end'],
@@ -522,8 +564,14 @@ def normalize(job):
                         command += ['-f', 'concat', '-safe', '1', '-i', str(listing)]
                     tools.run('streamcopy', command + ['-map', '0:v?', '-map', '0:a?',
                         '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', str(candidate)])
-                    actual = tools.inspect(candidate, work)
-                    compare(expected, actual)
+                    actual = tools.inspect(candidate, work, deep=deep)
+                    if deep:
+                        compare(expected, actual)
+                    else:
+                        try:
+                            compare(expected, actual, packet_copy=True)
+                        except UnsafeMedia as error:
+                            raise PacketValidationUnsupported(f'Exact remux packet comparison failed: {error}') from error
             except UnsafeMedia as error:
                 if len(group) == 1:
                     raise
@@ -547,7 +595,7 @@ def normalize(job):
             raise UnsafeMedia('Recovery input changed during normalization')
         os.replace(output_parts, parts)
         atomic_json(job / 'normalized.json', manifest)
-        atomic_json(job / 'validation.json', {'status': 'verified', 'parts': len(manifest['parts']),
+        atomic_json(job / 'validation.json', {'status': 'verified', **validation, 'parts': len(manifest['parts']),
                     'periods': len(prepared), 'diagnostics': str(attempt.relative_to(job))})
     # Frame hashes are large for long VODs; compact digests persist in the manifest.
     for path in attempt.glob('*.stdout'):
@@ -565,6 +613,12 @@ def validate_manifest(manifest):
     try:
         if manifest['version'] != 1:
             raise ValueError('Unsupported manifest version')
+        mode = manifest.get('validation_mode', 'full')
+        requested = manifest.get('requested_validation_mode', 'full')
+        if mode not in ('full', 'packets') or requested not in ('full', 'packets'):
+            raise ValueError('Invalid validation mode')
+        if mode == 'packets' and requested != 'packets':
+            raise ValueError('Packet validation was not requested')
         capture = manifest['capture']
         if capture['file'] not in ('capture.bin', 'media.ts', 'media.mp4'):
             raise ValueError('Invalid recovery input path')
@@ -573,6 +627,8 @@ def validate_manifest(manifest):
         periods, parts = manifest['periods'], manifest['parts']
         if not 1 <= len(parts) <= len(periods) <= 4096:
             raise ValueError('Missing or excessive periods/parts')
+        if mode == 'packets' and (len(periods) != 1 or len(parts) != 1):
+            raise ValueError('Packet validation requires one source period and part')
         position = 0
         for number, period in enumerate(periods, 1):
             if (period['number'] != number or period['start'] != position or
@@ -594,19 +650,38 @@ def validate_manifest(manifest):
             result = {'video': 0, 'audio': 0}
             for item in items:
                 report = item['validation']
-                types, frames, packets = report['stream_types'], report['frames'], report['packets']
-                if ('video' not in types or len(types) != len(frames) or len(types) != len(packets) or
+                types, packets = report['stream_types'], report['packets']
+                if report.get('validation_mode', 'full') != mode:
+                    raise ValueError('Inconsistent validation mode')
+                if ('video' not in types or len(types) != len(packets) or
                         any(kind not in AV_TYPES for kind in types) or
-                        any(type(n) is not int or n <= 0 for n in [*frames, *packets])):
+                        any(type(n) is not int or n <= 0 for n in packets)):
                     raise ValueError('Invalid stream/sample accounting')
-                for kind, count, packet_count in zip(types, frames, packets):
-                    if kind == 'video' and count != packet_count:
+                if mode == 'full':
+                    frames = report['frames']
+                    if len(frames) != len(types) or any(type(n) is not int or n <= 0 for n in frames):
+                        raise ValueError('Invalid decoded frame accounting')
+                    if any(kind == 'video' and count != packet_count
+                           for kind, count, packet_count in zip(types, frames, packets)):
                         raise ValueError('Incomplete video decoding in manifest')
+                else:
+                    if any(key in report for key in ('frames', 'samples', 'frame_hashes', 'decoded_duration')):
+                        raise ValueError('Packet validation cannot claim decoded results')
+                    if len(report['signature']) != len(types):
+                        raise ValueError('Invalid codec settings')
+                    for key in ('packet_hashes', 'packet_timing_hashes'):
+                        values = report[key]
+                        if len(values) != len(types) or any(not isinstance(h, str) or
+                                not re.fullmatch('[0-9a-f]{64}', h) for h in values):
+                            raise ValueError('Invalid packet fingerprints')
+                for kind, packet_count in zip(types, packets):
                     result[kind] += packet_count
             return result
 
         if totals(periods) != totals(parts):
             raise ValueError('Output parts do not account for every source sample')
+        if mode == 'packets':
+            compare(periods[0]['validation'], parts[0]['validation'], packet_copy=True)
     except (KeyError, TypeError, ValueError) as error:
         raise UnsafeMedia(f'Invalid manifest: {error}') from error
 
@@ -628,7 +703,7 @@ def main():
         if args.command in ('normalize', 'recover'):
             if (args.job / 'normalized.json').exists():
                 raise UnsafeMedia('Already normalized; inspect existing state before recovery')
-            normalize(args.job)
+            normalize(args.job, recovery=args.command == 'recover')
         elif args.command == 'check':
             manifest = json.loads((args.job / 'normalized.json').read_text())
             validate_manifest(manifest)
@@ -648,7 +723,10 @@ def main():
             if args.publication and receipt.exists():
                 expected = json.loads(receipt.read_text())
             tools = Tools(args.job / 'diagnostics' / f'verify-{time.time_ns()}')
-            actual = tools.inspect(args.file, args.job, deep=not args.publication)
+            packet_check = args.publication or expected.get('validation_mode', 'full') == 'packets'
+            if args.encoded and expected.get('validation_mode', 'full') == 'packets':
+                raise UnsafeMedia('Encoding requires full source validation')
+            actual = tools.inspect(args.file, args.job, deep=not packet_check)
             if args.encoded:
                 log = args.job / 'diagnostics' / f'encode-{args.part}.stderr'
                 if log.exists():
@@ -656,7 +734,7 @@ def main():
                         if any(ERRORS.search(line) for line in messages):
                             raise UnsafeMedia('Encoder reported errors despite successful exit')
             compare(expected, actual, lossless=not args.encoded,
-                    packet_copy=args.publication)
+                    packet_copy=packet_check)
             if args.encoded:
                 atomic_json(receipt, public(actual))
             for path in tools.directory.glob('*.stdout'):

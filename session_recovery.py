@@ -88,8 +88,9 @@ def prepare_job(session, destination, index, epoch, source):
     destination.mkdir(parents=True)
     for field in (*FIELDS, 'started-at'):
         shutil.copyfile(session / field, destination / field)
-    if (session / 'audio-track').exists():
-        shutil.copyfile(session / 'audio-track', destination / 'audio-track')
+    for name in ('audio-track', 'validation-mode'):
+        if (session / name).exists():
+            shutil.copyfile(session / name, destination / name)
     for field, value in (('segment-index', index), ('segment-parent', session.name[10:]),
                          ('segment-epoch', epoch), ('segmenter-output', 'true')):
         state(destination / field, value)
@@ -171,8 +172,9 @@ def recover_locked(work, session):
             job.mkdir()
             for field in (*FIELDS, 'started-at'):
                 shutil.copyfile(session / field, job / field)
-            if (session / 'audio-track').exists():
-                shutil.copyfile(session / 'audio-track', job / 'audio-track')
+            for name in ('audio-track', 'validation-mode'):
+                if (session / name).exists():
+                    shutil.copyfile(session / name, job / name)
             target = int(manifest.get('segment_seconds', os.environ.get('YOUTUBE_SEGMENT_SECONDS', '21600')))
             replay = Replay(job, target, known)
             os.link(source, replay.session / 'capture.bin')

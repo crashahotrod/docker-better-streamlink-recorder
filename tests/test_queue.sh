@@ -90,11 +90,12 @@ chmod +x -- "$TEST_ROOT/bin/curl"
 
 # Job flags and original metadata survive changed environment values.
 title=$(python3 -c 'print("caf\u00e9/\n" * 150, end="")')
-UPLOAD=true ENCODE=true REMUX=true new_recording_job "$title" queue 3
+UPLOAD=true ENCODE=true REMUX=true VALIDATION_MODE=packets new_recording_job "$title" queue 3
 job="$RECORDING_JOB"
-UPLOAD=false ENCODE=false REMUX=false route_recording "$job"
+UPLOAD=false ENCODE=false REMUX=false VALIDATION_MODE=full route_recording "$job"
 job="$WORK_DIR/upload/${job##*/}"
 [[ -d "$job" && $(cat "$job/remux-required") == true && $(cat "$job/encode-required") == true ]]
+[[ $(cat "$job/validation-mode") == packets ]]
 actual_title=''
 read_field "$job/title" actual_title
 [[ "$actual_title" == "$title" ]]

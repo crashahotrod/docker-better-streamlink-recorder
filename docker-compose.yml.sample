@@ -13,6 +13,7 @@ services:
       - REMUX=false
       - ENCODE=false
       - UPLOAD=false
+      # - VALIDATION_MODE=packets # full (default) or packets; unsupported remuxes fall back to full
       # - STREAM_QUALITY=best # e.g. 1080p60,720p60,best
       # - TWITCH_AUDIO_TRACK=all # all, 1, or 2; selects only audio streams actually delivered
       # - ARCHIVE_CHAT=true # Twitch IRC / Kick WebSocket chat JSON sidecars

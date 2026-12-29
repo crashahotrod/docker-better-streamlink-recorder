@@ -175,6 +175,22 @@ run_queue_once publish publish_recording
         segmentation.audit_sessions(self.work)
         self.assertFalse(list((self.work / 'sessions').glob('recording.*')))
 
+    def test_packet_policy_survives_segment_handoff_with_full_validation(self):
+        process = self.start(VALIDATION_MODE='packets', YOUTUBE_SEGMENT_SECONDS='4')
+        self.wait(process)
+        jobs = list((self.work / 'normalize').glob('recording.*'))
+        self.assertTrue(jobs)
+        for job in jobs:
+            self.assertEqual('packets', (job / 'validation-mode').read_text().strip())
+            media.normalize(job)
+            manifest = json.loads((job / 'normalized.json').read_text())
+            self.assertEqual('packets', manifest['requested_validation_mode'])
+            self.assertEqual('full', manifest['validation_mode'])
+            self.assertIn('Segmented recordings', manifest['validation_fallback'])
+        self.publish()
+        segmentation.audit_sessions(self.work)
+        self.assertFalse(list((self.work / 'sessions').glob('recording.*')))
+
     def test_all_processing_routes_preserve_frames_without_extra_remux(self):
         for container in ('ts', 'mp4'):
             for remux, upload, encode in ((r, u, e) for r in (False, True)

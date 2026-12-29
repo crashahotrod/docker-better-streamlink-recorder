@@ -174,8 +174,9 @@ class Capture:
             job.mkdir()
             for name in FIELDS:
                 shutil.copyfile(self.session / name, job / name)
-            if (self.session / 'audio-track').exists():
-                shutil.copyfile(self.session / 'audio-track', job / 'audio-track')
+            for name in ('audio-track', 'validation-mode'):
+                if (self.session / name).exists():
+                    shutil.copyfile(self.session / name, job / name)
             state(job / 'started-at', int(time.time()))
             state(job / 'segment-index', index)
             state(job / 'segment-parent', self.parent)

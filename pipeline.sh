@@ -573,6 +573,7 @@ PY
         printf '%s\n' "${REMUX:-false}" > "$RECORDING_JOB/remux-required" &&
         printf '%s\n' "${UPLOAD:-false}" > "$RECORDING_JOB/upload-required" &&
         printf '%s\n' "${ENCODE:-false}" > "$RECORDING_JOB/encode-required" &&
+        printf '%s\n' "${VALIDATION_MODE:-full}" > "$RECORDING_JOB/validation-mode" &&
         printf '%s\n' "$(if [[ "$MODE" == twitch ]]; then printf '%s' "${TWITCH_AUDIO_TRACK:-all}"; else printf all; fi)" > "$RECORDING_JOB/audio-track" &&
         { [[ "${REGISTER_ACTIVE_RECORDING:-true}" != true ]] || write_state "$WORK_DIR/active.job" "$RECORDING_JOB"; }
 }

@@ -41,6 +41,7 @@ two platform-test helpers; local secrets, volumes and generated artifacts are ex
 | `AUTO_RECOVER_INTERRUPTED` | `false` | Automatically recover orphaned unsplit captures and validate/recover stopped segmented sessions before the next live-status check. |
 | `WINDOWS_SAFE_FILENAMES` | `false` | Restrict stored recording filenames to Windows OS safe characters (`<>:"/\|?*` and control characters replaced with `-`). |
 | `REMUX` | `false` | After capture, stream-copy TS to MP4. MP4 input is normalized as MP4 regardless of this flag. |
+| `VALIDATION_MODE` | `full` | `full` decodes media for validation; `packets` skips decoding for supported single-period stream-copy jobs. Saved with each recording. Encoding and unsupported jobs use full validation; see validation details below. |
 | `ENCODE` | `false` | Convert completed recordings to H.264/AAC MP4. |
 | `ENCODE_ACCEL` | `auto` | `auto`, `cpu`, `nvenc`, `vaapi`, or `qsv`. Auto infers the backend from `ENCODE_VIDEO_CODEC`, using CPU by default. |
 | `ENCODE_FALLBACK_CPU` | `false` | After a hardware transcode exits nonzero, retry that part once with CPU `libx264` before recording a stage failure. |
@@ -237,7 +238,7 @@ deploy:
 Hardware encoding does not enable GPU decoding or change the upload route.
 See [Docker's GPU reservation setup](https://docs.docker.com/compose/how-tos/gpu-support/)
 for host configuration.
-Normalization and validation still decode on the CPU. Every encoded part must
+Full validation still decodes on the CPU. Every encoded part must
 pass the existing frame/timing/audio and publication checks. Hardware/driver
 failures retain the job for retry; there is no automatic CPU fallback.
 
@@ -290,7 +291,7 @@ episode names. Each filename includes a stream identifier and unique recording
 suffix so segments and reconnects do not overwrite each other. When `WINDOWS_SAFE_FILENAMES=true`
 is set, reserved Windows characters (`<>:"/\|?*` and control characters) in the title and author
 are replaced with `-` to ensure compatibility with Windows filesystems and SMB shares.
-MP4 files receive title metadata; TS files retain their title in the filename. Validation checks decoding, video frame counts and identity, timing, audio coverage,
+MP4 files receive title metadata; TS files retain their title in the filename. Full validation checks decoding, video frame counts and identity, timing, audio coverage,
 and MP4 sample accounting. Encoding must preserve the verified video frame count
 and timing. The original capture is removed only after every part is published
 and checksummed.
@@ -420,10 +421,31 @@ YouTube channel before resuming. A confirmed upload can be acknowledged with
 require manual reconciliation and are quarantined rather than re-uploaded.
 
 `normalized.json` records capture and output checksums, source byte ranges,
-track/codec settings, sample/frame counts, timestamps, and decoded-content hashes.
+track/codec settings, packet counts, and timestamps. Full validation also records
+decoded frame/sample counts and content hashes.
 `validation.json` gives the current result; `diagnostics/` keeps command arguments,
 exit codes, timing, and stderr. Decoder errors are checked even when FFmpeg exits
 zero. Full validation decodes media and costs CPU; it does not re-encode it.
+
+Set `VALIDATION_MODE=packets` to avoid the input/output validation decodes for
+single-period stream-copy jobs that preserve all audio tracks. This mode checks
+stream layout, codec settings, packet counts, packet payload SHA-256 hashes, and
+exact packet timestamps/durations. It verifies compressed content preservation
+without establishing that every frame decodes successfully. Packet-mode manifests
+record packet checks without claiming decoded frame counts or hashes.
+
+The default remains `full`. Encoding, audio selection, multiple initialization
+periods, segmented recordings, and manual recovery use full validation. A remux
+that changes packet representation, time bases, or timestamps also falls back to
+full validation; TS-to-MP4 conversions commonly need this fallback. The requested
+and effective modes and fallback reason are saved in `normalized.json`,
+`validation.json`, and each attempt's `diagnostics/` directory. Failed fallback
+validation retains the source under the existing retry/quarantine rules.
+
+The requested policy is saved when a recording starts and survives retries,
+restarts, and recovery. Changing the environment affects new recordings only;
+older jobs without a saved policy keep full validation. Publication continues
+checking the final copy's packet content and timing in both modes.
 
 Reserve scratch space for the original capture, extracted periods, and candidates
 (roughly three times the capture size, plus diagnostics and optional encoded

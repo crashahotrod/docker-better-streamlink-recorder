@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('media', ROOT / 'media.py')
@@ -95,6 +96,197 @@ class MediaNormalizationTests(unittest.TestCase):
         self.capture('control-single-init.mp4')
         manifest = self.normalize()
         self.assertEqual([self.intro + self.main], [p['validation']['frames'][0] for p in manifest['parts']])
+
+    def test_packet_mode_remux_and_publication_skip_decode(self):
+        self.capture('control-single-init.mp4')
+        (self.job / 'validation-mode').write_text('packets')
+        run = media.Tools.run
+
+        def no_decode(tools, label, arguments):
+            self.assertNotEqual('decode', label)
+            return run(tools, label, arguments)
+
+        with mock.patch.object(media.Tools, 'run', no_decode), mock.patch.dict(os.environ, {'VALIDATION_MODE': 'full'}):
+            manifest = self.normalize()
+        self.assertEqual('packets', manifest['validation_mode'])
+        self.assertNotIn('frames', manifest['parts'][0]['validation'])
+        media.validate_manifest(manifest)
+        # Saved job/manifest policy wins over a changed worker environment.
+        with mock.patch.dict(os.environ, {'VALIDATION_MODE': 'full'}):
+            self.assertEqual(0, self.cli('check').returncode)
+            for flags in ((), ('--publication',)):
+                result = self.cli('verify', '0001', self.job / 'parts/0001.mp4', *flags)
+                self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse(list((self.job / 'diagnostics').rglob('*-decode.command.json')))
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('exiftool'), 'Requires Linux publication tools')
+    def test_packet_policy_survives_failed_publication_and_queue_retry(self):
+        script = '''
+set -euo pipefail
+source "$1/pipeline.sh"
+pipeline_init
+new_recording_job 'Packet validation' test 123
+cp -- "$FIXTURE" "$RECORDING_JOB/capture.bin"
+complete_recording "$RECORDING_JOB"
+job="$WORK_DIR/normalize/${RECORDING_JOB##*/}"
+export VALIDATION_MODE=full
+normalize_job "$job"
+job="$WORK_DIR/publish/${RECORDING_JOB##*/}"
+[[ $(jq -r .validation_mode "$job/normalized.json") == packets ]]
+before=$(file_hash "$job/normalized.json")
+exiftool() { return 1; }
+if publish_recording "$job"; then exit 1; fi
+[[ -s "$job/capture.bin" && $(cat "$job/validation-mode") == packets ]]
+[[ $(file_hash "$job/normalized.json") == "$before" ]]
+[[ -z $(find "$job/diagnostics" -name '*-decode.command.json' -print -quit) ]]
+unset -f exiftool
+publish_recording "$job"
+[[ ! -d "$job" ]]
+'''
+        result = subprocess.run(['bash', '-c', script, 'test', str(ROOT)],
+            env={**os.environ, 'SCRATCH_ROOT': str(self.job / 'scratch'),
+                 'STORAGE_DIR': str(self.job / 'storage'), 'MODE': 'kick', 'CHANNEL': 'packets',
+                 'VALIDATION_MODE': 'packets', 'ENCODE': 'false', 'UPLOAD': 'false', 'REMUX': 'true',
+                 'FIXTURE': str(self.fixtures / 'control-single-init.mp4')},
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(1, len(list((self.job / 'storage').rglob('*.mp4'))))
+
+    def test_legacy_job_ignores_current_packet_environment(self):
+        self.capture('control-single-init.mp4')
+        with mock.patch.dict(os.environ, {'VALIDATION_MODE': 'packets'}):
+            manifest = self.normalize()
+        self.assertEqual('full', manifest['validation_mode'])
+        self.assertIn('frames', manifest['parts'][0]['validation'])
+
+    def test_packet_mode_preserves_audio_and_b_frames(self):
+        source = self.generate('source.mp4')
+        shutil.copyfile(source, self.job / 'capture.bin')
+        self.original = media.digest(source)
+        (self.job / 'validation-mode').write_text('packets')
+        manifest = self.normalize()
+        self.assertEqual('packets', manifest['validation_mode'])
+        self.assertEqual(['video', 'audio'], manifest['parts'][0]['validation']['stream_types'])
+        media.validate_manifest(manifest)
+        self.assertFalse(list((self.job / 'diagnostics').rglob('*-decode.command.json')))
+
+    def test_packet_mode_ts_copy_skips_decode(self):
+        source = self.generate('source.ts')
+        shutil.copyfile(source, self.job / 'capture.bin')
+        self.original = media.digest(source)
+        (self.job / 'validation-mode').write_text('packets')
+        manifest = self.normalize()
+        self.assertEqual('packets', manifest['validation_mode'])
+        self.assertEqual(self.original, manifest['parts'][0]['sha256'])
+        media.validate_manifest(manifest)
+        self.assertFalse(list((self.job / 'diagnostics').rglob('*-decode.command.json')))
+
+    def test_packet_mode_ts_remux_falls_back(self):
+        source = self.generate('source.ts')
+        shutil.copyfile(source, self.job / 'capture.bin')
+        self.original = media.digest(source)
+        (self.job / 'validation-mode').write_text('packets')
+        (self.job / 'remux-required').write_text('true')
+        manifest = self.normalize()
+        self.assertEqual('full', manifest['validation_mode'])
+        self.assertIn('Exact remux packet comparison failed', manifest['validation_fallback'])
+        media.validate_manifest(manifest)
+
+    def test_failed_packet_fallback_retains_source(self):
+        self.capture('control-single-init.mp4')
+        (self.job / 'validation-mode').write_text('packets')
+        run = media.Tools.run
+
+        def truncate_remux(tools, label, arguments):
+            if label == 'streamcopy':
+                arguments = arguments[:-1] + ['-t', '0.5', arguments[-1]]
+            return run(tools, label, arguments)
+
+        with mock.patch.object(media.Tools, 'run', truncate_remux), self.assertRaises(media.UnsafeMedia):
+            self.normalize()
+        self.assertEqual(self.original, media.digest(self.job / 'capture.bin'))
+        self.assertFalse((self.job / 'normalized.json').exists())
+        self.assertFalse((self.job / 'parts').exists())
+        policies = [json.loads(path.read_text()) for path in
+                    sorted((self.job / 'diagnostics').glob('normalize-*/validation-policy.json'))]
+        self.assertEqual(['packets', 'full'], [policy['validation_mode'] for policy in policies])
+
+    def test_packet_mode_full_fallback_for_unsupported_jobs(self):
+        scenarios = [('encode', 'control-single-init.mp4', {'encode-required': 'true'}),
+                     ('periods', 'duplicate-same-codec.mp4', {}),
+                     ('segment', 'control-single-init.mp4', {'segment-index': '1'})]
+        parent = self.job
+        for name, fixture, settings in scenarios:
+            with self.subTest(name=name):
+                self.job = parent / name
+                self.job.mkdir()
+                self.capture(fixture)
+                (self.job / 'validation-mode').write_text('packets')
+                for key, value in settings.items():
+                    (self.job / key).write_text(value)
+                manifest = self.normalize()
+                self.assertEqual('packets', manifest['requested_validation_mode'])
+                self.assertEqual('full', manifest['validation_mode'])
+                self.assertIn('validation_fallback', manifest)
+                self.assertIn('frames', manifest['parts'][0]['validation'])
+                media.validate_manifest(manifest)
+        self.job = parent
+
+    def test_packet_mode_falls_back_when_remux_changes_timing(self):
+        source = self.generate('source.mp4', audio=False, fragmented=True)
+        shifted = self.job / 'shifted.mp4'
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-itsoffset', '1', '-i', str(source),
+                        '-c', 'copy', '-copyts', str(shifted)], check=True)
+        shutil.copyfile(shifted, self.job / 'capture.bin')
+        self.original = media.digest(shifted)
+        (self.job / 'validation-mode').write_text('packets')
+        manifest = self.normalize()
+        self.assertEqual('full', manifest['validation_mode'])
+        self.assertIn('Exact remux packet comparison failed', manifest['validation_fallback'])
+        self.assertEqual(2, len(list((self.job / 'diagnostics').glob('normalize-*'))))
+
+    def test_packet_mode_rejects_changed_publication(self):
+        self.capture('control-single-init.mp4')
+        (self.job / 'validation-mode').write_text('packets')
+        self.normalize()
+        part = self.job / 'parts/0001.mp4'
+        for name, options in [('content', ['-c:v', 'libx264', '-crf', '35']),
+                              ('missing', ['-t', '0.5', '-c', 'copy']),
+                              ('timing', ['-c', 'copy', '-output_ts_offset', '1'])]:
+            with self.subTest(name=name):
+                changed = self.job / f'{name}.mp4'
+                subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(part),
+                                *options, str(changed)], check=True)
+                self.assert_quarantined(self.cli('verify', '0001', changed, '--publication'))
+
+    def test_packet_manifest_cannot_claim_decode_or_omit_fingerprints(self):
+        self.capture('control-single-init.mp4')
+        (self.job / 'validation-mode').write_text('packets')
+        original = self.normalize()
+        mutations = [lambda m: m['parts'][0]['validation'].update(frames=[30]),
+                     lambda m: m['parts'][0]['validation'].pop('packet_hashes'),
+                     lambda m: m['parts'][0]['validation'].update(packet_timing_hashes=['0' * 64]),
+                     lambda m: m.update(requested_validation_mode='full')]
+        for mutate in mutations:
+            manifest = json.loads(json.dumps(original))
+            mutate(manifest)
+            with self.subTest(manifest=manifest):
+                (self.job / 'normalized.json').write_text(json.dumps(manifest))
+                self.assert_quarantined(self.cli('check'))
+
+    def test_invalid_saved_validation_mode_is_rejected(self):
+        self.capture('control-single-init.mp4')
+        (self.job / 'validation-mode').write_text('invalid')
+        self.assert_quarantined(self.cli('normalize'))
+
+    def test_manual_recovery_uses_full_validation(self):
+        self.capture('control-single-init.mp4')
+        (self.job / 'validation-mode').write_text('packets')
+        result = self.cli('recover')
+        self.assertEqual(0, result.returncode, result.stderr)
+        manifest = json.loads((self.job / 'normalized.json').read_text())
+        self.assertEqual('full', manifest['validation_mode'])
+        self.assertIn('Manual recovery', manifest['validation_fallback'])
 
     def test_compatible_headers_merge_losslessly(self):
         self.capture('duplicate-same-codec.mp4')

@@ -9,10 +9,14 @@ export MODE=twitch CHANNEL=test CLIENT_ID=example CLIENT_SECRET=example USER_NAM
 export CONFIG_DIR="$TEST_ROOT/config"
 unset UPLOAD ENCODE ENCODE_FALLBACK_CPU CHECK_INTERVAL REMUX YOUTUBE_SPLITTING TWITCH_USER_TOKEN WINDOWS_SAFE_FILENAMES WINDOWS_SAFE_FILENAME
 unset ARCHIVE_CHAT HTTP_STATUS_ENABLED HTTP_STATUS_PORT TWITCH_AUDIO_TRACK NOTIFICATION_PROVIDER NOTIFICATION_ON_ERROR
+unset VALIDATION_MODE
 validate_environment
 [[ "$UPLOAD" == false && "$ENCODE" == false && "$WINDOWS_SAFE_FILENAMES" == false ]]
 [[ "$QUARANTINE_RETENTION_DAYS" == 7 ]]
 [[ "$CHECK_INTERVAL" == 30 && "$ENCODE_FALLBACK_CPU" == false ]]
+[[ "$VALIDATION_MODE" == full ]]
+for val in full packets; do (VALIDATION_MODE="$val"; validate_environment); done
+if (VALIDATION_MODE=invalid; validate_environment 2>/dev/null); then echo 'Invalid validation mode accepted' >&2; exit 1; fi
 [[ "$ARCHIVE_CHAT" == false && "$HTTP_STATUS_ENABLED" == false && "$HTTP_STATUS_PORT" == 8080 && "$TWITCH_AUDIO_TRACK" == all ]]
 for val in all 1 2; do (TWITCH_AUDIO_TRACK="$val"; validate_environment); done
 for val in 0 3 invalid; do

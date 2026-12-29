@@ -60,6 +60,20 @@ class AudioTests(unittest.TestCase):
         self.assertEqual(before, media.digest(job / 'capture.bin'))
         self.assertFalse((job / 'normalized.json').exists())
 
+    def test_packet_mode_preserves_dual_audio_and_falls_back_for_selection(self):
+        for policy in ('all', '2'):
+            with self.subTest(policy=policy):
+                job = self.job(policy)
+                (job / 'validation-mode').write_text('packets')
+                media.normalize(job)
+                manifest = json.loads((job / 'normalized.json').read_text())
+                media.validate_manifest(manifest)
+                self.assertEqual('packets' if policy == 'all' else 'full', manifest['validation_mode'])
+                self.assertEqual(2 if policy == 'all' else 1,
+                                 manifest['parts'][0]['validation']['stream_types'].count('audio'))
+                if policy != 'all':
+                    self.assertIn('Audio selection', manifest['validation_fallback'])
+
     @unittest.skipUnless(os.name == 'posix' and shutil.which('exiftool'), 'Requires Linux publication tools')
     def test_selection_survives_real_encode_and_chat_publication(self):
         root = Path(__file__).resolve().parents[1]

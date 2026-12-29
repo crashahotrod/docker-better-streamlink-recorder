@@ -44,6 +44,9 @@ validate_environment() {
     value="${TWITCH_AUDIO_TRACK:-all}"
     case "$value" in all|1|2) ;; *) echo 'ERROR: TWITCH_AUDIO_TRACK must be all, 1, or 2.' >&2; errors=1 ;; esac
     export TWITCH_AUDIO_TRACK="$value"
+    value="${VALIDATION_MODE:-full}"
+    case "$value" in full|packets) ;; *) echo 'ERROR: VALIDATION_MODE must be full or packets.' >&2; errors=1 ;; esac
+    export VALIDATION_MODE="$value"
     value="${HTTP_STATUS_PORT:-8080}"
     if [[ ! "$value" =~ ^[1-9][0-9]{0,4}$ ]] || (( value > 65535 || value < 1024 )); then
         echo 'ERROR: HTTP_STATUS_PORT must be between 1024 and 65535.' >&2; errors=1
